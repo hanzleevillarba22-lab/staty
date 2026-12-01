@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.onrender.staty_9ivy.twa",
+    "sha256_cert_fingerprints": ["F4:3A:1C:B5:BA:70:9C:D5:5B:B4:74:58:CE:E7:47:14:CB:46:0A:43:A9:D5:E6:C2:DF:13:59:FE:61:D3:C9:CE"]
+  }
+}]
