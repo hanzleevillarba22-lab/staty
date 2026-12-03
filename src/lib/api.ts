@@ -182,6 +182,18 @@ export const profileApi = {
       body: JSON.stringify(input),
     });
   },
+  async updateAvatar(avatar: string | null) {
+    return apiRequest<{ user: User }>('/api/profile/avatar', {
+      method: 'PATCH',
+      body: JSON.stringify({ avatar }),
+    });
+  },
+  async deleteAccount(password: string, confirm: string) {
+    return apiRequest<{ ok: boolean }>('/api/profile/delete-account', {
+      method: 'POST',
+      body: JSON.stringify({ password, confirm }),
+    });
+  },
   async updateSettings(input: { themePreference: ThemeMode; notificationsEnabled: boolean }) {
     return apiRequest<{ user: User }>('/api/profile/settings', {
       method: 'PATCH',
