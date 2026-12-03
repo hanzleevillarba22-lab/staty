@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { restoreDatabaseFromCloud } from './cloudSync.ts';
 
 const instanceDir = path.resolve(process.cwd(), 'instance');
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
@@ -13,6 +14,10 @@ for (const dir of [instanceDir, uploadsDir, reportsDir]) {
 }
 
 const dbPath = path.join(instanceDir, 'statlytics.db');
+
+// Download the saved cloud copy (if any) BEFORE opening the database.
+await restoreDatabaseFromCloud(dbPath);
+
 export const db = new Database(dbPath);
 
 db.pragma('journal_mode = WAL');
