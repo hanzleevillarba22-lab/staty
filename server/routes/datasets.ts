@@ -22,10 +22,10 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (['.csv', '.xlsx', '.xls'].includes(ext)) {
+    if (['.csv', '.tsv', '.txt', '.xlsx', '.xls', '.xlsm', '.ods'].includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only CSV, XLSX, and XLS dataset files are allowed here.'));
+      cb(new Error('Only CSV, TSV, TXT, XLSX, XLS, XLSM, and ODS dataset files are allowed here.'));
     }
   },
 });
