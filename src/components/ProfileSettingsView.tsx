@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import { profileApi } from '../lib/api.ts';
 import type { SystemStatus, ThemeMode, User } from '../types/index.ts';
+import { AvatarPicker } from './AvatarPicker.tsx';
+import { DeleteAccountSection } from './DeleteAccountSection.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { UserAvatar } from './UserAvatar.tsx';
 
 interface ProfileSettingsViewProps {
   mode: 'profile' | 'settings';
@@ -134,9 +137,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         {/* Account Identity Summary */}
         <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
           <div className="flex items-center gap-4 mb-6">
-            <div className="w-14 h-14 rounded-2xl bg-[#173B75] text-white flex items-center justify-center font-display text-xl font-bold shrink-0">
-              {user.full_name.slice(0, 1).toUpperCase()}
-            </div>
+            <UserAvatar avatarUrl={user.avatar_url} name={user.full_name} size={56} />
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white truncate">
                 {user.full_name}
@@ -194,6 +195,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
             </button>
           </form>
         </section>
+
+        {/* Profile Picture */}
+        <AvatarPicker user={user} onUserUpdated={onUserUpdated} />
 
         {/* Password Update */}
         <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
@@ -278,6 +282,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
             </button>
           </form>
         </section>
+
+        {/* Privacy and Data Deletion */}
+        <DeleteAccountSection onDeleted={onLogout} />
       </div>
     );
   }

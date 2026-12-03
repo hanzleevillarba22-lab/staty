@@ -532,7 +532,7 @@ export const DataAnalysisView: React.FC<DataAnalysisViewProps> = ({
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile) {
-      setError('Select a CSV, XLSX, or XLS file to import.');
+      setError('Select a CSV, TSV, TXT, XLSX, XLS, XLSM, or ODS file to import.');
       return;
     }
     setUploading(true);
@@ -856,7 +856,7 @@ export const DataAnalysisView: React.FC<DataAnalysisViewProps> = ({
             Data Analysis & Datasets
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Import CSV/Excel files, inspect headers and missing values, clean safely as copies, or create datasets manually.
+            Import CSV, TSV, TXT, Excel, or ODS files, inspect headers and missing values, clean safely as copies, or create datasets manually.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -955,14 +955,14 @@ export const DataAnalysisView: React.FC<DataAnalysisViewProps> = ({
             <label className="block rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-8 text-center cursor-pointer hover:border-[#2563EB] transition-colors">
               <Upload className="w-8 h-8 text-[#2563EB] mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                {uploadFile ? uploadFile.name : 'Tap to choose a CSV, XLSX, or XLS file'}
+                {uploadFile ? uploadFile.name : 'Tap to choose a CSV, TSV, TXT, Excel, or ODS file'}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 Automatic header detection, missing-value scan, and duplicate detection (max 10 MB)
               </p>
               <input
                 type="file"
-                accept=".csv,.xlsx,.xls"
+                accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.ods"
                 onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                 className="sr-only"
               />
