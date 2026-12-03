@@ -10,6 +10,7 @@ import { DataAnalysisView } from './components/DataAnalysisView.tsx';
 import { GlobalStatyDrawer } from './components/GlobalStatyDrawer.tsx';
 import { ProfileSettingsView } from './components/ProfileSettingsView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
+import { ParallaxBackground } from './components/ParallaxBackground.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -17,6 +18,7 @@ import { SplashScreen } from './components/SplashScreen.tsx';
 import { StatisticalTestsView } from './components/StatisticalTestsView.tsx';
 import { StatyMascot } from './components/StatyMascot.tsx';
 import { ToastViewport } from './components/ToastViewport.tsx';
+import { UserAvatar } from './components/UserAvatar.tsx';
 import { useOnlineStatus } from './hooks/useOnlineStatus.ts';
 import { authApi, dashboardApi, profileApi } from './lib/api.ts';
 import {
@@ -335,8 +337,9 @@ export default function App() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1324] flex"
+            className="parallax-shell relative isolate min-h-screen bg-[#F8FAFC] dark:bg-[#0B1324] flex"
           >
+            <ParallaxBackground theme={theme} />
             <Sidebar
               activeRoute={navRoute}
               user={user}
@@ -405,9 +408,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => navigateApp('profile')}
-                    className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-[#173B75] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[40px] pl-1.5 pr-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-[#173B75] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-2"
                   >
-                    {user.full_name.split(' ')[0]}
+                    <UserAvatar avatarUrl={user.avatar_url} name={user.full_name} size={28} className="!rounded-lg" />
+                    <span>{user.full_name.split(' ')[0]}</span>
                   </button>
                 </div>
               </header>
