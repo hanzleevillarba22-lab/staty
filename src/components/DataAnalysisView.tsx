@@ -968,6 +968,17 @@ export const DataAnalysisView: React.FC<DataAnalysisViewProps> = ({
               />
             </label>
 
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Not sure how your file should look?{' '}
+              <button
+                type="button"
+                onClick={() => onNavigate('help')}
+                className="font-semibold text-[#2563EB] underline cursor-pointer"
+              >
+                See sample files and tips
+              </button>
+            </p>
+
             <button
               type="submit"
               disabled={uploading}

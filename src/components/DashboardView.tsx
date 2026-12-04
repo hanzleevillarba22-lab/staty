@@ -227,6 +227,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <FolderKanban className="w-4 h-4" />
                 <span>Research Projects</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('help')}
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#2563EB] text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/30 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>New here? How to use</span>
+              </button>
             </div>
           </div>
 

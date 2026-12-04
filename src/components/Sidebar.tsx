@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BarChart3,
+  BookOpen,
   Bot,
   Database,
   FileSpreadsheet,
@@ -45,6 +46,7 @@ const MANAGEMENT_ITEMS: NavItem[] = [
 ];
 
 const ACCOUNT_ITEMS: NavItem[] = [
+  { id: 'help', label: 'Help & Guide', icon: BookOpen },
   { id: 'profile', label: 'User Profile', icon: UserCircle2 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];

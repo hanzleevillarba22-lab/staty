@@ -22,6 +22,7 @@ import type {
   TestRecommendation,
   ThemeMode,
 } from '../types/index.ts';
+import { friendlyError } from '../lib/friendlyErrors.ts';
 import { StatisticalResultPanel } from './StatisticalResultPanel.tsx';
 
 interface StatisticalTestsViewProps {
@@ -45,17 +46,17 @@ type ProcedureKey =
   | 'cronbach_alpha';
 
 const PROCEDURES: Array<{ key: ProcedureKey; label: string; desc: string }> = [
-  { key: 'one_way_anova', label: 'One-Way ANOVA', desc: 'Compare 3+ independent groups (parametric)' },
-  { key: 'kruskal_wallis', label: 'Kruskal-Wallis H Test', desc: 'Compare 3+ independent groups (nonparametric)' },
-  { key: 'independent_t', label: 'Independent Samples T-Test', desc: 'Compare 2 independent groups (parametric)' },
-  { key: 'mann_whitney', label: 'Mann-Whitney U Test', desc: 'Compare 2 independent groups (nonparametric)' },
-  { key: 'paired_t', label: 'Paired Samples T-Test', desc: 'Compare 2 related/repeated columns (parametric)' },
-  { key: 'wilcoxon', label: 'Wilcoxon Signed-Rank Test', desc: 'Compare 2 related/repeated columns (nonparametric)' },
-  { key: 'pearson_correlation', label: 'Pearson Correlation', desc: 'Linear relationship between 2 numeric columns' },
-  { key: 'spearman', label: 'Spearman Rank Correlation', desc: 'Monotonic rank relationship (nonparametric)' },
-  { key: 'multiple_regression', label: 'Multiple Linear Regression', desc: 'Predict numeric outcome from 1+ predictors' },
-  { key: 'chi_square', label: 'Chi-Square Test of Independence', desc: 'Association between 2 categorical columns' },
-  { key: 'cronbach_alpha', label: "Cronbach's Alpha Reliability", desc: 'Internal consistency for 3+ survey / Likert items' },
+  { key: 'one_way_anova', label: 'One-Way ANOVA', desc: 'Compare the averages of 3 or more separate groups' },
+  { key: 'kruskal_wallis', label: 'Kruskal-Wallis H Test', desc: 'Compare 3 or more separate groups when scores are ranks or not evenly spread' },
+  { key: 'independent_t', label: 'Independent Samples T-Test', desc: 'Compare the averages of 2 separate groups' },
+  { key: 'mann_whitney', label: 'Mann-Whitney U Test', desc: 'Compare 2 separate groups when scores are ranks or not evenly spread' },
+  { key: 'paired_t', label: 'Paired Samples T-Test', desc: 'Compare the same people before and after (two columns)' },
+  { key: 'wilcoxon', label: 'Wilcoxon Signed-Rank Test', desc: 'Before-and-after comparison when scores are ranks or not evenly spread' },
+  { key: 'pearson_correlation', label: 'Pearson Correlation', desc: 'See if two number columns go up or down together' },
+  { key: 'spearman', label: 'Spearman Rank Correlation', desc: 'See if two columns of ranks or ratings go together' },
+  { key: 'multiple_regression', label: 'Multiple Linear Regression', desc: 'Predict a number using one or more other columns' },
+  { key: 'chi_square', label: 'Chi-Square Test of Independence', desc: 'See if two category columns are related (for example, gender and choice)' },
+  { key: 'cronbach_alpha', label: "Cronbach's Alpha Reliability", desc: 'Check if 3 or more survey questions agree with each other (reliability)' },
 ];
 
 export const StatisticalTestsView: React.FC<StatisticalTestsViewProps> = ({
@@ -849,7 +850,16 @@ export const StatisticalTestsView: React.FC<StatisticalTestsViewProps> = ({
             {error && (
               <div className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
+                <div className="space-y-2">
+                  <span className="block">{friendlyError(error)}</span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('help')}
+                    className="text-xs font-semibold underline cursor-pointer"
+                  >
+                    See sample files and tips
+                  </button>
+                </div>
               </div>
             )}
 
