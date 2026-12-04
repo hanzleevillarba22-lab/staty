@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import type { ThemeMode } from '../types/index.ts';
+import { WaveCanvas } from './WaveCanvas.tsx';
 
 interface ParallaxBackgroundProps {
   theme?: ThemeMode;
@@ -47,6 +48,18 @@ export const ParallaxBackground: React.FC<ParallaxBackgroundProps> = ({ theme = 
         }}
         className="absolute -bottom-[25%] -right-[12%] h-[52vmax] w-[52vmax] rounded-full"
       />
+      {dark && (
+        <>
+          <WaveCanvas intensity={0.55} />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(120% 70% at 50% 112%,rgba(251,146,60,0.14),transparent 55%),radial-gradient(90% 60% at 50% 0%,rgba(59,130,246,0.16),transparent 60%)',
+            }}
+          />
+        </>
+      )}
       <motion.div
         style={{
           y: gridY,

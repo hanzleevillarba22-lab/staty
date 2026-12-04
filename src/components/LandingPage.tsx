@@ -54,6 +54,9 @@ const CSS = `
 .lp-chip b{display:block;font-family:var(--font-display);font-size:1.05rem}
 @media(max-width:860px){.lp-nl{display:none!important}.lp-cols{grid-template-columns:1fr 1fr}.lp-col:nth-child(3){border-left:0}.lp-col:nth-child(n+3){border-top:1px solid var(--line)}.lp-split{grid-template-columns:1fr!important;text-align:center}.lp-split p{margin-left:auto!important;margin-right:auto!important}}
 @media(max-width:480px){.lp-cols{grid-template-columns:1fr}.lp-col{border-left:0!important;border-top:1px solid var(--line)}.lp-col:first-child{border-top:0}.lp-hide{display:none!important}}
+.lp-burger{display:none}
+@media(max-width:860px){.lp-burger{display:inline-flex}}
+@media(min-width:861px){.lp-menu{display:none}}
 @media(prefers-reduced-motion:reduce){.lp-mer,.lp-hint b{animation:none}}
 `;
 
@@ -63,6 +66,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onRegister })
   const orbRef = useRef<HTMLDivElement>(null);
   const sphRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Flowing wave lines in the background; they drift with scroll and pointer.
   useEffect(() => {
@@ -192,8 +196,38 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onRegister })
           <div className="flex gap-2">
             <button type="button" onClick={onLogin} className="lp-pill lp-g lp-hide">Log in</button>
             <button type="button" onClick={onRegister} className="lp-pill lp-w">Get started</button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              className="lp-pill lp-g lp-burger"
+              style={{ width: 44, padding: 0 }}
+            >
+              <span aria-hidden="true" className="flex flex-col gap-[5px]">
+                <i className="block h-[2px] w-5 rounded bg-white" />
+                <i className="block h-[2px] w-5 rounded bg-white" />
+                <i className="block h-[2px] w-5 rounded bg-white" />
+              </span>
+            </button>
           </div>
         </div>
+        {menuOpen && (
+          <nav className="lp-menu mx-4 mb-3 rounded-2xl border border-[rgba(160,175,230,.16)] bg-[rgba(10,14,34,.92)] p-2 backdrop-blur-xl" aria-label="Menu">
+            {[
+              ['#how', 'How it works'],
+              ['#staty', 'Meet STATY'],
+              ['#start', 'Get started'],
+            ].map(([href, label]) => (
+              <a key={href} href={href} onClick={() => setMenuOpen(false)} className="block rounded-xl px-4 py-3 text-base font-medium text-white hover:bg-white/10">
+                {label}
+              </a>
+            ))}
+            <button type="button" onClick={onLogin} className="mt-1 block w-full rounded-xl px-4 py-3 text-left text-base font-medium text-white hover:bg-white/10 cursor-pointer">
+              Log in
+            </button>
+          </nav>
+        )}
       </header>
 
       <main>

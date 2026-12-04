@@ -152,7 +152,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [data, theme]);
 
-  const [showAllActions, setShowAllActions] = useState(false);
   const counts = data?.counts ?? { analyses: 0, reports: 0, datasets: 0, projects: 0 };
   const totalActivity =
     counts.analyses + counts.reports + counts.datasets + counts.projects;
@@ -309,20 +308,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Quick Actions */}
       <section>
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-            Quick Actions
-          </h2>
-          <button
-            type="button"
-            onClick={() => setShowAllActions((v) => !v)}
-            className="min-h-[40px] text-sm font-medium text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
-          >
-            {showAllActions ? 'Show fewer' : 'Show all'}
-          </button>
-        </div>
+        <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white mb-4">
+          Quick Actions
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {(showAllActions ? quickActions : quickActions.slice(0, 3)).map((action) => {
+          {quickActions.map((action) => {
             const Icon = action.icon;
             return (
               <button

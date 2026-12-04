@@ -1,391 +1,163 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import { ArrowRight, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import {
-  getAudioState,
-  isAudioMuted,
-  playEnterChime,
-  playPixarHop,
-  playSpotlightOn,
-  playSquashBounce,
-  playStatyRevealChord,
-  playTransitionOpen,
-  setAudioMuted,
-  unlockAudio,
-} from '../lib/soundEffects.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { isAudioMuted, playEnterChime, playSpotlightOn, playStatyRevealChord, unlockAudio } from '../lib/soundEffects.ts';
 import type { StatyExpression, StatyGesture } from '../types/index.ts';
 import { StatyMascot } from './StatyMascot.tsx';
+import { WaveCanvas } from './WaveCanvas.tsx';
 
 interface SplashScreenProps {
   onComplete: () => void;
 }
 
-type StagePhase = 'lights' | 'hop1' | 'hop2' | 'hop3' | 'squash' | 'look' | 'exit';
-
 const LETTERS = ['S', 'T', 'A', 'T', 'L', 'Y', 'T', 'I', 'C', 'S'];
+const TOTAL_MS = 3800;
 
+/** Cinematic opening intro (plays once on open, then flows into the landing page or app). */
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
-  const [phase, setPhase] = useState<StagePhase>('lights');
+  const reduce = useReducedMotion();
+  const [leaving, setLeaving] = useState(false);
   const [expression, setExpression] = useState<StatyExpression>('idle');
   const [gesture, setGesture] = useState<StatyGesture>('none');
-  const [muted, setMuted] = useState<boolean>(() => isAudioMuted());
-  const [audioActive, setAudioActive] = useState<boolean>(false);
-  const [runKey, setRunKey] = useState<number>(0);
+  const timers = useRef<number[]>([]);
+  const done = useRef(false);
 
-  const timersRef = useRef<number[]>([]);
-
-  const clearTimers = () => {
-    timersRef.current.forEach((id) => window.clearTimeout(id));
-    timersRef.current = [];
-  };
-
-  const handleUnlockSound = useCallback(async (withChime = true) => {
-    const ok = await unlockAudio();
-    setAudioActive(ok);
-    if (ok && withChime && !isAudioMuted()) {
-      playEnterChime();
+  const finish = () => {
+    if (done.current) return;
+    done.current = true;
+    timers.current.forEach((id) => window.clearTimeout(id));
+    setLeaving(true);
+    try {
+      if (!isAudioMuted()) playEnterChime();
+    } catch {
+      /* sound is optional */
     }
-  }, []);
-
-  const toggleMute = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const next = !muted;
-    setAudioMuted(next);
-    setMuted(next);
-    if (!next) {
-      await handleUnlockSound(true);
-    }
-  };
-
-  const handleReplay = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    clearTimers();
-    await handleUnlockSound(false);
-    setPhase('lights');
-    setExpression('idle');
-    setGesture('none');
-    setRunKey((k) => k + 1);
-  };
-
-  const handleSkip = async (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    clearTimers();
-    await handleUnlockSound(false);
-    if (!isAudioMuted()) {
-      playEnterChime();
-    }
-    setPhase('exit');
-    window.setTimeout(onComplete, 320);
+    timers.current = [window.setTimeout(onComplete, reduce ? 150 : 650)];
   };
 
   useEffect(() => {
-    clearTimers();
+    const at = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
+    unlockAudio()
+      .then((ok) => {
+        if (ok && !isAudioMuted()) playSpotlightOn();
+      })
+      .catch(() => undefined);
 
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) {
-      setPhase('look');
+    if (reduce) {
       setExpression('greeting');
-      setGesture('wave-wink');
-      const done = window.setTimeout(onComplete, 1300);
-      timersRef.current.push(done);
-      return clearTimers;
+      at(finish, 1200);
+    } else {
+      at(() => {
+        setExpression('excited');
+        try {
+          if (!isAudioMuted()) playStatyRevealChord();
+        } catch {
+          /* sound is optional */
+        }
+      }, 1100);
+      at(() => {
+        setExpression('greeting');
+        setGesture('wave-wink');
+      }, 2000);
+      at(finish, TOTAL_MS);
     }
+    return () => timers.current.forEach((id) => window.clearTimeout(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    // Attempt unlocking Web Audio automatically (works seamlessly when browser permits autoplay)
-    unlockAudio().then((ok) => {
-      setAudioActive(ok);
-      if (ok && !isAudioMuted()) {
-        playSpotlightOn();
-      }
-    });
-
-    const schedule = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(fn, ms);
-      timersRef.current.push(id);
-    };
-
-    schedule(() => {
-      setPhase('hop1');
-      setExpression('excited');
-      setGesture('ear-perk');
-      playPixarHop(1);
-    }, 380);
-
-    schedule(() => {
-      setPhase('hop2');
-      setExpression('happy');
-      playPixarHop(2);
-    }, 840);
-
-    schedule(() => {
-      setPhase('hop3');
-      setExpression('excited');
-      playPixarHop(3);
-    }, 1300);
-
-    schedule(() => {
-      setPhase('squash');
-      setExpression('blinking');
-      playSquashBounce();
-    }, 1680);
-
-    schedule(() => {
-      setPhase('look');
-      setExpression('greeting');
-      setGesture('wave-wink');
-      playStatyRevealChord();
-    }, 2120);
-
-    schedule(() => {
-      setPhase('exit');
-      if (!isAudioMuted()) {
-        playTransitionOpen();
-      }
-    }, 4100);
-
-    schedule(() => {
-      onComplete();
-    }, 4580);
-
-    return clearTimers;
-  }, [onComplete, runKey]);
-
-  const isSquashed = phase === 'squash' || phase === 'look' || phase === 'exit';
-  const showBrandDetails = phase === 'look' || phase === 'exit';
-
-  // Coordinated Pixar-style keyframes relative to the "I" slot
-  const statyVariants = {
-    lights: {
-      x: -165,
-      y: -6,
-      scaleX: 0.9,
-      scaleY: 0.9,
-      rotate: -8,
-      opacity: 0,
-    },
-    hop1: {
-      x: -135,
-      y: [0, -56, 0],
-      scaleX: [1, 0.88, 1.18, 1],
-      scaleY: [1, 1.16, 0.8, 1],
-      rotate: [-8, 8, -3, 0],
-      opacity: 1,
-      transition: { duration: 0.44, times: [0, 0.48, 0.86, 1], ease: 'easeInOut' as const },
-    },
-    hop2: {
-      x: -68,
-      y: [0, -72, 0],
-      scaleX: [1, 0.86, 1.2, 1],
-      scaleY: [1, 1.18, 0.78, 1],
-      rotate: [-4, 10, -4, 0],
-      opacity: 1,
-      transition: { duration: 0.44, times: [0, 0.48, 0.86, 1], ease: 'easeInOut' as const },
-    },
-    hop3: {
-      x: 0,
-      y: [0, -96, -12],
-      scaleX: [1, 0.86, 1.08],
-      scaleY: [1, 1.18, 0.92],
-      rotate: [-4, 6, 0],
-      opacity: 1,
-      transition: { duration: 0.38, times: [0, 0.55, 1], ease: 'easeOut' as const },
-    },
-    squash: {
-      x: 0,
-      y: [18, 6, 10],
-      scaleX: [1.26, 0.94, 1],
-      scaleY: [0.72, 1.08, 1],
-      rotate: 0,
-      opacity: 1,
-      transition: { duration: 0.42, times: [0, 0.6, 1], ease: 'easeOut' as const },
-    },
-    look: {
-      x: 0,
-      y: 10,
-      scaleX: 1,
-      scaleY: 1,
-      rotate: 0,
-      opacity: 1,
-      transition: { type: 'spring' as const, stiffness: 260, damping: 18 },
-    },
-    exit: {
-      x: 0,
-      y: 6,
-      scaleX: 0.96,
-      scaleY: 0.96,
-      opacity: 0,
-      transition: { duration: 0.4 },
-    },
-  };
+  const ease = [0.22, 1, 0.36, 1] as const;
 
   return (
-    <div
-      key={runKey}
-      onClick={() => {
-        if (!audioActive && getAudioState() === 'suspended') {
-          handleUnlockSound(true);
-        }
-      }}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#060E1F] text-white px-4 transition-opacity duration-500 select-none ${
-        phase === 'exit' ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+    <motion.div
+      role="status"
+      aria-label="Loading STATLYTICS"
+      initial={{ opacity: 1 }}
+      animate={leaving ? { opacity: 0, scale: 1.08 } : { opacity: 1, scale: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.6, ease }}
+      className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-center overflow-hidden bg-[#05060f] text-white"
     >
-      {/* Theatrical Volumetric Spotlight Cone */}
+      <WaveCanvas />
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${
-          phase === 'lights' ? 'opacity-25' : 'opacity-100'
-        }`}
+        className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 68% 54% at 50% 42%, rgba(56, 189, 248, 0.24) 0%, rgba(37, 99, 235, 0.14) 38%, rgba(6, 14, 31, 0.96) 76%)',
+            'radial-gradient(120% 70% at 50% 108%,rgba(251,146,60,.28),transparent 55%),radial-gradient(90% 60% at 50% 0%,rgba(59,130,246,.2),transparent 60%)',
         }}
       />
 
-      {/* Top Controls: Sound & Replay */}
-      <div className="absolute top-4 right-4 left-4 z-20 flex items-center justify-between gap-2 max-w-4xl mx-auto">
-        <button
-          type="button"
-          onClick={toggleMute}
-          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-md text-xs font-medium text-blue-100 inline-flex items-center gap-2 cursor-pointer transition-colors"
-          aria-label={muted ? 'Unmute intro sounds' : 'Mute intro sounds'}
-        >
-          {muted ? (
-            <>
-              <VolumeX className="w-4 h-4 text-slate-300" />
-              <span>Sound Muted</span>
-            </>
-          ) : audioActive ? (
-            <>
-              <Volume2 className="w-4 h-4 text-sky-300" />
-              <span>Sound On</span>
-            </>
-          ) : (
-            <>
-              <Volume2 className="w-4 h-4 text-sky-300 animate-pulse" />
-              <span>Tap anywhere for sound</span>
-            </>
-          )}
-        </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleReplay}
-            className="min-h-[40px] px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-md text-xs font-medium text-blue-100 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="Replay opening animation"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Replay</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-md text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <span>Enter App</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Studio Stage */}
-      <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl pt-16">
-        {/* Horizon Stage Floor Glow */}
-        <div
-          aria-hidden="true"
-          className="relative flex items-end justify-center w-full h-40 sm:h-48"
-        >
-          {/* Ground reflection line */}
-          <div
-            className={`absolute bottom-1 w-[88%] max-w-lg h-6 rounded-full blur-xl transition-all duration-700 ${
-              showBrandDetails ? 'bg-sky-400/30 scale-105' : 'bg-blue-500/20 scale-95'
-            }`}
-          />
-
-          {/* S T A T L Y T [I] C S Wordmark Baseline */}
-          <div className="relative z-10 flex items-baseline justify-center gap-[0.14em] sm:gap-[0.2em] font-display text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-wide text-white drop-shadow-[0_6px_18px_rgba(37,99,235,0.45)]">
-            {LETTERS.map((char, idx) => {
-              if (char === 'I' && idx === 7) {
-                return (
-                  <span
-                    key={`${char}-${idx}`}
-                    className="relative inline-flex flex-col items-center justify-end"
-                  >
-                    {/* STATY Mascot anchored directly above the "I" slot so landing is pixel-exact across viewports */}
-                    <motion.div
-                      variants={statyVariants}
-                      initial="lights"
-                      animate={phase}
-                      className="pointer-events-auto absolute bottom-[62%] left-1/2 -translate-x-1/2 z-20"
-                    >
-                      <StatyMascot
-                        variant="full"
-                        expression={expression}
-                        gesture={gesture}
-                        size="md"
-                        interactive={false}
-                      />
-                    </motion.div>
-
-                    {/* The iconic squishable "I" letter */}
-                    <motion.span
-                      animate={
-                        isSquashed
-                          ? {
-                              scaleY: [1, 0.22, 0.34],
-                              scaleX: [1, 1.48, 1.28],
-                              color: '#38BDF8',
-                            }
-                          : { scaleY: 1, scaleX: 1, color: '#FFFFFF' }
-                      }
-                      transition={{ duration: 0.38, ease: 'easeOut' }}
-                      style={{ transformOrigin: 'bottom center' }}
-                      className="inline-block"
-                    >
-                      I
-                    </motion.span>
-                  </span>
-                );
-              }
-
-              return (
-                <motion.span
-                  key={`${char}-${idx}`}
-                  initial={{ opacity: 0.25, y: 6 }}
-                  animate={{
-                    opacity: phase === 'lights' ? 0.55 : 1,
-                    y: 0,
-                  }}
-                  transition={{ duration: 0.45, delay: idx * 0.025 }}
-                  className={idx >= 4 && idx <= 6 ? 'text-blue-200' : 'text-white'}
-                >
-                  {char}
-                </motion.span>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Tagline & Brand Subtitle */}
+      {/* 3D stage */}
+      <div className="relative flex h-[300px] w-[300px] items-center justify-center sm:h-[360px] sm:w-[360px]" style={{ perspective: 900 }}>
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={
-            showBrandDetails
-              ? { opacity: 1, y: 0 }
-              : { opacity: 0, y: 14 }
-          }
-          transition={{ duration: 0.55, ease: 'easeOut' }}
-          className="mt-5 text-center max-w-md"
+          aria-hidden="true"
+          initial={reduce ? false : { opacity: 0, scale: 0.4 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 1.2, ease }}
+          className="absolute inset-[14%] rounded-full"
+          style={{
+            background: 'radial-gradient(circle at 35% 30%,rgba(139,92,246,.55),rgba(59,130,246,.18) 55%,transparent 72%)',
+            boxShadow: '0 0 90px rgba(139,92,246,.45), inset 0 0 50px rgba(59,130,246,.3)',
+          }}
+        />
+        {[
+          { c: 'rgba(167,139,250,.55)', d: 9, rx: 70 },
+          { c: 'rgba(125,180,255,.55)', d: 13, rx: 62 },
+          { c: 'rgba(253,186,116,.5)', d: 17, rx: 76 },
+        ].map((r, i) => (
+          <motion.div
+            key={i}
+            aria-hidden="true"
+            initial={reduce ? false : { opacity: 0, rotateX: r.rx, rotateZ: 0, scale: 0.5 }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, rotateX: r.rx, rotateZ: i % 2 ? -360 : 360, scale: 1 }}
+            transition={{ opacity: { duration: 0.8, delay: 0.2 + i * 0.15 }, scale: { duration: 1.1, delay: 0.2 + i * 0.15, ease }, rotateZ: { duration: r.d, repeat: Infinity, ease: 'linear' } }}
+            className="absolute inset-0 rounded-full border"
+            style={{ borderColor: r.c, inset: `${i * 6}%` }}
+          />
+        ))}
+        <motion.div
+          initial={reduce ? false : { opacity: 0, scale: 0.35, y: 50, z: -400 }}
+          animate={{ opacity: 1, scale: 1, y: 0, z: 0 }}
+          transition={{ type: 'spring', stiffness: 90, damping: 14, delay: 0.7 }}
+          className="relative"
+          style={{ filter: 'drop-shadow(0 20px 36px rgba(0,0,0,.6))' }}
         >
-          <p className="text-xs sm:text-sm font-bold tracking-[0.26em] text-sky-300">
-            ANALYZE. INTERPRET. INNOVATE.
-          </p>
-          <p className="mt-2.5 text-sm sm:text-base text-slate-300">
-            Turn Your Data Into Meaningful Insights.
-          </p>
+          <StatyMascot variant="full" expression={expression} gesture={gesture} size="lg" interactive={false} />
         </motion.div>
       </div>
-    </div>
+
+      {/* Title */}
+      <h1 className="font-display mt-6 flex text-[2rem] font-extrabold tracking-tight sm:text-5xl" aria-label="STATLYTICS">
+        {LETTERS.map((l, i) => (
+          <motion.span
+            key={i}
+            aria-hidden="true"
+            initial={reduce ? false : { opacity: 0, y: 24, filter: 'blur(8px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            transition={{ duration: 0.6, delay: 1.3 + i * 0.05, ease }}
+          >
+            {l}
+          </motion.span>
+        ))}
+      </h1>
+      <motion.p
+        initial={reduce ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, delay: 2.0, ease }}
+        className="mt-3 text-xs font-medium tracking-[0.22em] text-[#9aa6c9] sm:text-sm"
+      >
+        ANALYZE. INTERPRET. INNOVATE.
+      </motion.p>
+
+      {/* Progress line */}
+      <div className="absolute bottom-0 left-0 right-0 pb-[env(safe-area-inset-bottom,0px)]">
+        <motion.div
+          aria-hidden="true"
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: TOTAL_MS / 1000, ease: 'linear' }}
+          className="h-[3px] origin-left bg-gradient-to-r from-[#3B82F6] via-[#8b5cf6] to-[#fb923c]"
+        />
+      </div>
+    </motion.div>
   );
 };
