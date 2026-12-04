@@ -7,6 +7,7 @@ import { AuthPages } from './components/AuthPages.tsx';
 import { BrandLogo } from './components/BrandLogo.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { DataAnalysisView } from './components/DataAnalysisView.tsx';
+import { HelpGuideView } from './components/HelpGuideView.tsx';
 import { GlobalStatyDrawer } from './components/GlobalStatyDrawer.tsx';
 import { ProfileSettingsView } from './components/ProfileSettingsView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
@@ -20,6 +21,7 @@ import { StatyMascot } from './components/StatyMascot.tsx';
 import { ToastViewport } from './components/ToastViewport.tsx';
 import { UserAvatar } from './components/UserAvatar.tsx';
 import { useOnlineStatus } from './hooks/useOnlineStatus.ts';
+import './lib/textSize.ts';
 import { authApi, dashboardApi, profileApi } from './lib/api.ts';
 import {
   isAudioMuted,
@@ -57,6 +59,7 @@ function readInitialRoute(): {
     '/reports': 'reports',
     '/profile': 'profile',
     '/settings': 'settings',
+    '/help': 'help',
   };
 
   return {
@@ -253,6 +256,7 @@ export default function App() {
     reports: 'Reports',
     profile: 'User Profile',
     settings: 'Settings',
+    help: 'Help & Guide',
   };
 
   return (
@@ -436,6 +440,8 @@ export default function App() {
                         onNavigate={navigateApp}
                       />
                     )}
+
+                    {navRoute === 'help' && <HelpGuideView onNavigate={navigateApp} />}
 
                     {(navRoute === 'profile' || navRoute === 'settings') && (
                       <ProfileSettingsView
