@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Loader2, Menu, Moon, Play, Sun, Volume2, VolumeX, WifiOff } from 'lucide-react';
+import { Loader2, Menu, Moon, Sun, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import { AIAssistantView } from './components/AIAssistantView.tsx';
 import { AnalysesView } from './components/AnalysesView.tsx';
 import { AuthPages } from './components/AuthPages.tsx';
@@ -404,18 +404,6 @@ export default function App() {
                     title={soundMuted ? 'Sound Muted' : 'Sound On'}
                   >
                     {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#2563EB] dark:text-blue-400" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playDrawerOpen();
-                      setShowSplash(true);
-                    }}
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    aria-label="Replay opening animation"
-                    title="Replay opening animation"
-                  >
-                    <Play className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
