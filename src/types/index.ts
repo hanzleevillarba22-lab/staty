@@ -59,7 +59,8 @@ export type NavRoute =
   | 'analyses'
   | 'reports'
   | 'profile'
-  | 'settings';
+  | 'settings'
+  | 'help';
 
 export type AuthView = 'login' | 'register' | 'forgot-password' | 'reset-password';
 
