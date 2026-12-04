@@ -13,6 +13,7 @@ import {
   Type,
 } from 'lucide-react';
 import type { NavRoute } from '../types/index.ts';
+import { HelpVideoGuide } from './HelpVideoGuide.tsx';
 import { GLOSSARY, SAMPLE_FORMATS, TEST_PICKER, downloadSample } from '../lib/sampleData.ts';
 import { type TextSize, getTextSize, setTextSize } from '../lib/textSize.ts';
 
@@ -145,6 +146,8 @@ export const HelpGuideView: React.FC<HelpGuideViewProps> = ({ onNavigate }) => {
           ))}
         </div>
       </section>
+
+      <HelpVideoGuide onNavigate={onNavigate} />
 
       <section className={card}>
         <h2 className={h2}>How to use STATLYTICS in 6 steps</h2>
