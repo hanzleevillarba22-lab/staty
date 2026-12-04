@@ -1,76 +1,69 @@
-import { useEffect, useRef } from "react";
+import React from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import type { ThemeMode } from '../types/index.ts';
+
+interface ParallaxBackgroundProps {
+  theme?: ThemeMode;
+}
 
 /**
- * Fixed, non-interactive background with a gentle parallax drift on scroll.
- * Place <ParallaxBackground /> once near the top of App.tsx.
- * Works as both a named and a default import.
+ * Fixed, non-interactive background. Soft glows and a floor grid drift at
+ * different speeds while you scroll. Works in light and dark mode.
  */
-export function ParallaxBackground() {
-  const farRef = useRef<HTMLDivElement>(null);
-  const nearRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
-
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const y = window.scrollY;
-      if (farRef.current) farRef.current.style.transform = `translate3d(0, ${y * 0.08}px, 0)`;
-      if (nearRef.current) nearRef.current.style.transform = `translate3d(0, ${y * 0.18}px, 0)`;
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, []);
+export const ParallaxBackground: React.FC<ParallaxBackgroundProps> = ({ theme = 'light' }) => {
+  const reduce = useReducedMotion();
+  const { scrollY } = useScroll();
+  const farY = useTransform(scrollY, [0, 1200], [0, reduce ? 0 : 90]);
+  const nearY = useTransform(scrollY, [0, 1200], [0, reduce ? 0 : 220]);
+  const gridY = useTransform(scrollY, [0, 1200], [0, reduce ? 0 : 50]);
+  const dark = theme === 'dark';
 
   return (
     <div
       aria-hidden="true"
+      className="pointer-events-none fixed inset-0 overflow-hidden"
       style={{
-        position: "fixed",
-        inset: 0,
         zIndex: -1,
-        overflow: "hidden",
-        pointerEvents: "none",
-        background: "linear-gradient(160deg, #0b1220 0%, #101a2e 55%, #0d1526 100%)",
+        background: dark
+          ? 'linear-gradient(160deg,#0B1324 0%,#0F1B35 55%,#0B1324 100%)'
+          : 'linear-gradient(160deg,#F8FAFC 0%,#EEF4FF 55%,#F8FAFC 100%)',
       }}
     >
-      <div
-        ref={farRef}
+      <motion.div
         style={{
-          position: "absolute",
-          top: "-10%",
-          left: "-10%",
-          width: "60vmax",
-          height: "60vmax",
-          borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(56,189,248,0.18), transparent 65%)",
-          willChange: "transform",
+          y: farY,
+          background: dark
+            ? 'radial-gradient(circle, rgba(59,130,246,0.22), transparent 65%)'
+            : 'radial-gradient(circle, rgba(37,99,235,0.14), transparent 65%)',
         }}
+        className="absolute -top-[18%] -left-[12%] h-[58vmax] w-[58vmax] rounded-full"
       />
-      <div
-        ref={nearRef}
+      <motion.div
         style={{
-          position: "absolute",
-          bottom: "-20%",
-          right: "-10%",
-          width: "50vmax",
-          height: "50vmax",
-          borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(129,140,248,0.16), transparent 65%)",
-          willChange: "transform",
+          y: nearY,
+          background: dark
+            ? 'radial-gradient(circle, rgba(129,140,248,0.2), transparent 65%)'
+            : 'radial-gradient(circle, rgba(56,189,248,0.16), transparent 65%)',
         }}
+        className="absolute -bottom-[25%] -right-[12%] h-[52vmax] w-[52vmax] rounded-full"
+      />
+      <motion.div
+        style={{
+          y: gridY,
+          backgroundImage: dark
+            ? 'linear-gradient(rgba(148,170,215,0.10) 1px,transparent 1px),linear-gradient(90deg,rgba(148,170,215,0.10) 1px,transparent 1px)'
+            : 'linear-gradient(rgba(23,59,117,0.06) 1px,transparent 1px),linear-gradient(90deg,rgba(23,59,117,0.06) 1px,transparent 1px)',
+          backgroundSize: '56px 56px',
+          rotateX: 58,
+          transformPerspective: 700,
+          transformOrigin: 'top',
+          maskImage: 'linear-gradient(#000,transparent 75%)',
+          WebkitMaskImage: 'linear-gradient(#000,transparent 75%)',
+        }}
+        className="absolute inset-x-0 -top-[10%] h-[120%] opacity-60"
       />
     </div>
   );
-}
+};
 
 export default ParallaxBackground;

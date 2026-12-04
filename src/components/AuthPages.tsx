@@ -27,6 +27,7 @@ import type { AuthView, StatyExpression, ThemeMode, User } from '../types/index.
 import { BrandLogo } from './BrandLogo.tsx';
 import { CalmAmbientBackground } from './CalmAmbientBackground.tsx';
 import { StatyMascot } from './StatyMascot.tsx';
+import { Tilt3D } from './Motion3D.tsx';
 
 interface AuthPagesProps {
   view: AuthView;
@@ -325,9 +326,10 @@ export const AuthPages: React.FC<AuthPagesProps> = ({
       <main className="relative z-10 flex-1 flex items-start lg:items-center justify-center px-4 pt-2 pb-10 sm:py-8">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
           {/* Left Branding & STATY Companion Column (Mid Parallax Depth) */}
+          <Tilt3D className="lg:col-span-5" max={5}>
           <motion.section
             style={{ y: heroScrollY }}
-            className="lg:col-span-5 relative overflow-hidden rounded-3xl bg-[#173B75]/95 dark:bg-[#142F61]/92 backdrop-blur-md text-white p-6 sm:p-8 flex flex-col justify-between border border-[#1E4A91]/90 shadow-lg"
+            className="h-full relative overflow-hidden rounded-3xl bg-[#173B75]/95 dark:bg-[#142F61]/92 backdrop-blur-md text-white p-6 sm:p-8 flex flex-col justify-between border border-[#1E4A91]/90 shadow-lg"
           >
             {/* Subtle Complementary Soft Accent Inside Branding Card */}
             <div
@@ -377,11 +379,12 @@ export const AuthPages: React.FC<AuthPagesProps> = ({
               <span>APA 7 Ready</span>
             </div>
           </motion.section>
+          </Tilt3D>
 
           {/* Right Authentication Card (Foreground Parallax Depth) */}
           <motion.section
             style={{ y: cardScrollY }}
-            className="lg:col-span-7 rounded-3xl bg-white/92 dark:bg-slate-900/88 backdrop-blur-xl border border-slate-200/85 dark:border-slate-800/85 p-6 sm:p-10 flex flex-col justify-center overflow-hidden shadow-lg"
+            className="lg:col-span-7 rounded-3xl bg-white/92 dark:bg-slate-900/88 backdrop-blur-xl border border-slate-200/85 dark:border-slate-800/85 p-6 sm:p-10 flex flex-col justify-center overflow-hidden shadow-[0_30px_70px_-30px_rgba(23,59,117,0.45)]"
           >
             <AnimatePresence mode="wait">
               <motion.div

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { DashboardData, NavRoute, StatyExpression, ThemeMode, User } from '../types/index.ts';
 import { StatyMascot } from './StatyMascot.tsx';
+import { Reveal, Tilt3D } from './Motion3D.tsx';
 
 interface DashboardViewProps {
   user: User;
@@ -151,6 +152,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [data, theme]);
 
+  const [showAllActions, setShowAllActions] = useState(false);
   const counts = data?.counts ?? { analyses: 0, reports: 0, datasets: 0, projects: 0 };
   const totalActivity =
     counts.analyses + counts.reports + counts.datasets + counts.projects;
@@ -198,7 +200,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="space-y-8">
       {/* Welcome Hero */}
-      <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
+      <Reveal>
+      <section className="relative overflow-hidden rounded-3xl bg-white/80 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/60 p-6 sm:p-8 shadow-[0_24px_60px_-30px_rgba(23,59,117,0.5)]">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.25),transparent_70%)]" />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="max-w-xl">
             <p className="text-xs font-semibold tracking-wider text-[#2563EB] dark:text-blue-400">
@@ -259,6 +263,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </section>
+      </Reveal>
 
       {error && (
         <div className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-4 flex items-center justify-between gap-4">
@@ -277,11 +282,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <section aria-label="Research Workspace Summary">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {kpis.map((item) => (
+            <Tilt3D key={item.label} className="h-full">
             <button
-              key={item.label}
               type="button"
               onClick={() => onNavigate(item.route)}
-              className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#2563EB] transition-colors cursor-pointer"
+              className="h-full w-full text-left rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 p-5 hover:border-[#2563EB] shadow-sm hover:shadow-xl hover:shadow-blue-500/10 transition-all cursor-pointer"
             >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {item.label}
@@ -297,17 +302,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {item.value === 0 ? 'No records yet' : 'Stored in database'}
               </p>
             </button>
+            </Tilt3D>
           ))}
         </div>
       </section>
 
       {/* Quick Actions */}
       <section>
-        <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white mb-4">
-          Quick Actions
-        </h2>
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            Quick Actions
+          </h2>
+          <button
+            type="button"
+            onClick={() => setShowAllActions((v) => !v)}
+            className="min-h-[40px] text-sm font-medium text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+          >
+            {showAllActions ? 'Show fewer' : 'Show all'}
+          </button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {quickActions.map((action) => {
+          {(showAllActions ? quickActions : quickActions.slice(0, 3)).map((action) => {
             const Icon = action.icon;
             return (
               <button
