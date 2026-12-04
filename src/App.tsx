@@ -8,6 +8,7 @@ import { BrandLogo } from './components/BrandLogo.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { DataAnalysisView } from './components/DataAnalysisView.tsx';
 import { HelpGuideView } from './components/HelpGuideView.tsx';
+import { LandingPage } from './components/LandingPage.tsx';
 import { GlobalStatyDrawer } from './components/GlobalStatyDrawer.tsx';
 import { ProfileSettingsView } from './components/ProfileSettingsView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
@@ -38,16 +39,17 @@ function readInitialRoute(): {
   authView: AuthView;
   resetToken: string;
   navRoute: NavRoute;
+  landing: boolean;
 } {
   const path = window.location.pathname.toLowerCase();
   const params = new URLSearchParams(window.location.search);
   const token = params.get('token') || '';
 
-  if (path === '/register') return { authView: 'register', resetToken: '', navRoute: 'dashboard' };
+  if (path === '/register') return { authView: 'register', resetToken: '', navRoute: 'dashboard', landing: false };
   if (path === '/forgot-password')
-    return { authView: 'forgot-password', resetToken: '', navRoute: 'dashboard' };
+    return { authView: 'forgot-password', resetToken: '', navRoute: 'dashboard', landing: false };
   if (path === '/reset-password')
-    return { authView: 'reset-password', resetToken: token, navRoute: 'dashboard' };
+    return { authView: 'reset-password', resetToken: token, navRoute: 'dashboard', landing: false };
 
   const routeMap: Record<string, NavRoute> = {
     '/dashboard': 'dashboard',
@@ -66,6 +68,7 @@ function readInitialRoute(): {
     authView: 'login',
     resetToken: token,
     navRoute: routeMap[path] ?? 'dashboard',
+    landing: path === '/' || path === '/home' || path === '/welcome',
   };
 }
 
@@ -91,6 +94,7 @@ export default function App() {
   const [authView, setAuthView] = useState<AuthView>(initial.authView);
   const [resetToken, setResetToken] = useState<string>(initial.resetToken);
   const [justLoggedOut, setJustLoggedOut] = useState(false);
+  const [showLanding, setShowLanding] = useState<boolean>(initial.landing);
 
   const [navRoute, setNavRoute] = useState<NavRoute>(initial.navRoute);
   const [moduleContext, setModuleContext] = useState<string | undefined>(undefined);
@@ -166,6 +170,7 @@ export default function App() {
       setAuthView(next.authView);
       setResetToken(next.resetToken);
       setNavRoute(next.navRoute);
+      setShowLanding(next.landing);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -186,6 +191,7 @@ export default function App() {
 
   const navigateAuth = (nextView: AuthView) => {
     playTransitionNavigate();
+    setShowLanding(false);
     setJustLoggedOut(false);
     setAuthView(nextView);
     const pathMap: Record<AuthView, string> = {
@@ -224,6 +230,7 @@ export default function App() {
     setMobileDrawerOpen(false);
     await authApi.logout();
     setUser(null);
+    setShowLanding(false);
     setJustLoggedOut(true);
     setAuthView('login');
     window.history.replaceState({}, '', '/login');
@@ -324,6 +331,14 @@ export default function App() {
             exit={{ opacity: 0, scale: 1.02, y: -10 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
           >
+            {showLanding && authView === 'login' ? (
+              <LandingPage
+                theme={theme}
+                onToggleTheme={handleQuickThemeToggle}
+                onLogin={() => navigateAuth('login')}
+                onRegister={() => navigateAuth('register')}
+              />
+            ) : (
             <AuthPages
               view={authView}
               resetToken={resetToken}
@@ -333,6 +348,7 @@ export default function App() {
               onNavigate={navigateAuth}
               onAuthSuccess={handleAuthSuccess}
             />
+            )}
           </motion.div>
         ) : (
           <motion.div
