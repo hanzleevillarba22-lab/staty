@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -19,6 +19,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { NavRoute, StatyExpression, StatyGesture } from '../types/index.ts';
+import { assistantApi } from '../lib/api.ts';
 import { StatyMascot } from './StatyMascot.tsx';
 import { WaveCanvas } from './WaveCanvas.tsx';
 
@@ -35,8 +36,8 @@ interface Scene {
   cta: string;
 }
 
-const SCENE_MS = 7000;
-const CHAR_MS = 36;
+const SCENE_MS = 7000; // minimum time a scene stays when there is no voice
+const HOLD_MS = 800; // short pause after STATY finishes a sentence
 
 const SCENES: Scene[] = [
   { title: 'Welcome', line: "Hi, I'm STATY! Tap the three lines at the top left to open the menu. Every page of the app is there.", expression: 'greeting', gesture: 'wave-wink', route: null, cta: '' },
@@ -221,84 +222,245 @@ const SceneAsk: React.FC = () => (
 
 const SCENE_VIEWS: React.FC[] = [SceneMenu, SceneProject, SceneData, SceneCheck, SceneTest, SceneResult, SceneReport, SceneAsk];
 
+/* ---------- Voice: the same STATY voice used in the AI chat ---------- */
+
+// Scene audio is fetched once per visit and kept, so later steps start instantly.
+const audioCache = new Map<number, Promise<string | null>>();
+let voiceUnavailable = false;
+
+function loadVoice(i: number): Promise<string | null> {
+  let p = audioCache.get(i);
+  if (!p) {
+    p = assistantApi
+      .speakText(SCENES[i].line)
+      .then((r) => `data:${r.mimeType};base64,${r.audioBase64}`)
+      .catch(() => {
+        audioCache.delete(i);
+        return null;
+      });
+    audioCache.set(i, p);
+  }
+  return p;
+}
+
+const readingTime = (text: string) => Math.max(SCENE_MS, text.length * 65);
+
 /* ---------- The player ---------- */
 
 export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) => {
   const reduce = useReducedMotion();
   const [idx, setIdx] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
-  const [voice, setVoice] = useState(false);
-  const spokenFor = useRef<number>(-1);
+  const [finished, setFinished] = useState(false);
+  const [voice, setVoice] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [timerMode, setTimerMode] = useState(false);
+  const [usingPhoneVoice, setUsingPhoneVoice] = useState(false);
+
+  const run = useRef(0); // changes whenever a scene is restarted or stopped, so old callbacks go quiet
+  const idxRef = useRef(0);
+  const playingRef = useRef(false);
+  const voiceRef = useRef(true);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const modeRef = useRef<'none' | 'audio' | 'tts' | 'timer'>('none');
+  const holdTimer = useRef<number | null>(null);
+  const holdingRef = useRef(false);
+  const elapsedRef = useRef(0);
 
   const scene = SCENES[idx];
   const View = SCENE_VIEWS[idx];
-  const finished = started && !playing && idx === SCENES.length - 1 && elapsed >= SCENE_MS;
 
-  // Clock: advances while playing
-  useEffect(() => {
-    if (!playing) return;
-    const id = window.setInterval(() => setElapsed((e) => e + 100), 100);
-    return () => window.clearInterval(id);
-  }, [playing]);
+  const setPlay = (v: boolean) => {
+    playingRef.current = v;
+    setPlaying(v);
+  };
 
-  // Move to the next scene, or stop at the end
-  useEffect(() => {
-    if (!playing || elapsed < SCENE_MS) return;
-    if (idx < SCENES.length - 1) {
-      setIdx((i) => i + 1);
-      setElapsed(0);
-    } else {
-      setPlaying(false);
+  const stopAll = () => {
+    run.current += 1;
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    holdingRef.current = false;
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.ontimeupdate = null;
+      audioRef.current.pause();
+      audioRef.current = null;
     }
-  }, [elapsed, playing, idx]);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    modeRef.current = 'none';
+    setTimerMode(false);
+    setPreparing(false);
+  };
 
-  // Optional read-aloud using the browser's built-in voice
-  const speak = useCallback((text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    window.speechSynthesis.speak(u);
-  }, []);
+  // Called when STATY has completely finished the current scene. Only then do we move on.
+  const completeScene = (my: number) => {
+    if (my !== run.current) return;
+    setProgress(1);
+    holdingRef.current = true;
+    const advance = () => {
+      if (my !== run.current) return;
+      holdingRef.current = false;
+      if (idxRef.current < SCENES.length - 1) {
+        startScene(idxRef.current + 1);
+      } else {
+        setPlay(false);
+        setFinished(true);
+      }
+    };
+    if (playingRef.current) holdTimer.current = window.setTimeout(advance, HOLD_MS);
+  };
 
-  useEffect(() => {
-    if (!voice || !playing) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  const startTimer = (my: number) => {
+    if (my !== run.current) return;
+    modeRef.current = 'timer';
+    elapsedRef.current = 0;
+    setTimerMode(true);
+  };
+
+  const speakWithPhone = (i: number, my: number) => {
+    const line = SCENES[i].line;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      startTimer(my);
       return;
     }
-    if (spokenFor.current !== idx) {
-      spokenFor.current = idx;
-      speak(scene.line);
+    setUsingPhoneVoice(true);
+    modeRef.current = 'tts';
+    const u = new SpeechSynthesisUtterance(line);
+    u.rate = 0.95;
+    u.onboundary = (e) => {
+      if (my === run.current) setProgress(Math.min(1, e.charIndex / line.length));
+    };
+    u.onend = () => completeScene(my);
+    u.onerror = () => {
+      if (my === run.current) startTimer(my);
+    };
+    window.speechSynthesis.speak(u);
+    if (!playingRef.current) window.speechSynthesis.pause();
+  };
+
+  const runVoice = async (i: number, my: number) => {
+    if (!voiceRef.current) {
+      startTimer(my);
+      return;
     }
-  }, [voice, playing, idx, scene.line, speak]);
-
-  useEffect(
-    () => () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-    },
-    [],
-  );
-
-  const goTo = (n: number) => {
-    spokenFor.current = -1;
-    setIdx(Math.max(0, Math.min(SCENES.length - 1, n)));
-    setElapsed(0);
+    if (!voiceUnavailable) {
+      setPreparing(true);
+      const url = await loadVoice(i);
+      if (my !== run.current) return;
+      setPreparing(false);
+      if (url) {
+        if (i + 1 < SCENES.length) void loadVoice(i + 1); // get the next step ready while this one plays
+        const a = new Audio(url);
+        audioRef.current = a;
+        modeRef.current = 'audio';
+        a.ontimeupdate = () => {
+          if (my === run.current && a.duration) setProgress(Math.min(1, a.currentTime / a.duration));
+        };
+        a.onended = () => completeScene(my);
+        a.onerror = () => {
+          if (my !== run.current) return;
+          audioRef.current = null;
+          speakWithPhone(i, my);
+        };
+        if (playingRef.current) {
+          try {
+            await a.play();
+          } catch {
+            if (my === run.current) {
+              audioRef.current = null;
+              speakWithPhone(i, my);
+            }
+          }
+        }
+        return;
+      }
+      voiceUnavailable = true;
+    }
+    speakWithPhone(i, my);
   };
-  const start = () => {
+
+  const startScene = (i: number) => {
+    stopAll();
+    const my = run.current;
+    idxRef.current = i;
+    setIdx(i);
+    setProgress(0);
+    setFinished(false);
+    void runVoice(i, my);
+  };
+
+  const begin = (i: number) => {
     setStarted(true);
-    spokenFor.current = -1;
-    setPlaying(true);
-  };
-  const restart = () => {
-    goTo(0);
-    start();
+    setPlay(true);
+    startScene(i);
   };
 
-  const chars = reduce ? scene.line.length : Math.min(scene.line.length, Math.floor(elapsed / CHAR_MS));
-  const shown = started ? scene.line.slice(0, chars) : scene.line;
-  const progress = Math.min(1, elapsed / SCENE_MS);
+  const pause = () => {
+    setPlay(false);
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    if (audioRef.current) audioRef.current.pause();
+    if (modeRef.current === 'tts') window.speechSynthesis.pause();
+  };
+
+  const resume = () => {
+    setPlay(true);
+    if (!holdingRef.current) {
+      if (audioRef.current && !audioRef.current.ended) void audioRef.current.play().catch(() => undefined);
+      if (modeRef.current === 'tts') window.speechSynthesis.resume();
+    }
+    if (holdingRef.current) {
+      const my = run.current;
+      holdTimer.current = window.setTimeout(() => {
+        if (my !== run.current) return;
+        holdingRef.current = false;
+        if (idxRef.current < SCENES.length - 1) startScene(idxRef.current + 1);
+        else {
+          setPlay(false);
+          setFinished(true);
+        }
+      }, 300);
+    }
+  };
+
+  const toggleVoice = () => {
+    const next = !voice;
+    setVoice(next);
+    voiceRef.current = next;
+    if (next) {
+      voiceUnavailable = false;
+      setUsingPhoneVoice(false);
+    }
+    if (started && !finished) startScene(idxRef.current);
+  };
+
+  // Silent fallback: a calm reading-time clock (only used when no voice can play)
+  useEffect(() => {
+    if (!timerMode || !playing) return;
+    const my = run.current;
+    const total = readingTime(SCENES[idxRef.current].line);
+    const id = window.setInterval(() => {
+      if (my !== run.current) return;
+      elapsedRef.current += 100;
+      setProgress(Math.min(1, elapsedRef.current / total));
+      if (elapsedRef.current >= total) {
+        window.clearInterval(id);
+        completeScene(my);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timerMode, playing, idx]);
+
+  useEffect(() => () => stopAll(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const len = scene.line.length;
+  const chars = !started || reduce ? len : preparing ? 0 : Math.ceil(Math.min(1, progress * 1.05) * len);
+  const shown = scene.line.slice(0, chars);
+  const expression: StatyExpression = preparing ? 'processing' : scene.expression;
 
   const ctl =
     'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default';
@@ -321,20 +483,14 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
             <p className="text-[11px] font-semibold tracking-[0.16em] text-sky-300">VIDEO GUIDE · ABOUT 1 MINUTE</p>
             <h2 className="font-display text-xl font-bold sm:text-2xl">How to use STATLYTICS</h2>
           </div>
-          <button
-            type="button"
-            onClick={() => setVoice((v) => !v)}
-            className={`${ctl} gap-2 px-3 text-xs font-semibold`}
-            aria-pressed={voice}
-          >
+          <button type="button" onClick={toggleVoice} className={`${ctl} gap-2 px-3 text-xs font-semibold`} aria-pressed={voice}>
             {voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            <span>{voice ? 'Voice on' : 'Read aloud'}</span>
+            <span>{voice ? 'STATY voice on' : 'Voice off'}</span>
           </button>
         </div>
 
         {/* Screen */}
         <div className="relative grid gap-4 rounded-2xl border border-white/10 bg-black/25 p-4 md:grid-cols-[1fr_1.1fr] md:items-center">
-          {/* Scene (3D) */}
           <div className="order-1 md:order-2 flex min-h-[250px] items-center justify-center" style={{ perspective: 900 }}>
             <AnimatePresence mode="wait">
               <motion.div
@@ -351,36 +507,35 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
             </AnimatePresence>
           </div>
 
-          {/* STATY and dialogue */}
           <div className="order-2 md:order-1 flex flex-col items-center gap-3 text-center md:items-start md:text-left">
-            <div className="flex items-end gap-3">
-              <motion.div animate={reduce ? undefined : { y: [0, -6, 0] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} style={{ filter: 'drop-shadow(0 16px 24px rgba(0,0,0,.55))' }}>
-                <StatyMascot variant="full" expression={scene.expression} gesture={scene.gesture} size="lg" interactive={false} />
-              </motion.div>
-            </div>
+            <motion.div animate={reduce ? undefined : { y: [0, -6, 0] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} style={{ filter: 'drop-shadow(0 16px 24px rgba(0,0,0,.55))' }}>
+              <StatyMascot variant="full" expression={expression} gesture={scene.gesture} size="lg" interactive={false} />
+            </motion.div>
             <div className="relative w-full rounded-2xl rounded-tl-sm border border-white/15 bg-white/10 p-4 backdrop-blur">
               <p className="text-[11px] font-bold tracking-wider text-[#facc15]">STATY · {scene.title.toUpperCase()}</p>
               <span key={idx} className="sr-only" aria-live="polite">{scene.line}</span>
-              <p className="mt-1 min-h-[72px] text-base leading-relaxed text-slate-50 sm:text-[17px]" aria-hidden="true">
-                {shown}
-                {started && chars < scene.line.length && <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-sky-300 align-middle" />}
+              <p className="mt-1 min-h-[96px] text-base leading-relaxed text-slate-50 sm:text-[17px]" aria-hidden="true">
+                {preparing ? <span className="text-sm text-slate-300">STATY is getting ready to speak…</span> : shown}
+                {started && !preparing && chars < len && <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-sky-300 align-middle" />}
               </p>
             </div>
+            {usingPhoneVoice && voice && (
+              <p className="text-xs text-slate-400">STATY's chat voice is not available right now, so this phone's voice is reading instead.</p>
+            )}
           </div>
 
-          {/* Start overlay */}
           {!started && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#05060f]/80 p-4 text-center backdrop-blur-sm">
               <button
                 type="button"
-                onClick={start}
+                onClick={() => begin(0)}
                 className="grid h-20 w-20 place-items-center rounded-full bg-white text-[#0a0f24] shadow-[0_0_0_10px_rgba(255,255,255,.12)] transition-transform hover:scale-105 cursor-pointer"
                 aria-label="Play the video guide"
               >
                 <Play className="ml-1 h-9 w-9" />
               </button>
               <p className="font-display text-lg font-bold">Watch the guide</p>
-              <p className="max-w-xs text-sm text-slate-300">STATY will show you each step, from the menu to your finished report.</p>
+              <p className="max-w-xs text-sm text-slate-300">STATY will talk you through each step, from the menu to your finished report. Turn your sound on.</p>
             </div>
           )}
         </div>
@@ -394,11 +549,8 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
               role="tab"
               aria-selected={i === idx}
               aria-label={`Go to ${s.title}`}
-              onClick={() => {
-                if (!started) setStarted(true);
-                goTo(i);
-              }}
-              className="group relative h-6 flex-1 cursor-pointer"
+              onClick={() => begin(i)}
+              className="relative h-6 flex-1 cursor-pointer"
             >
               <span className="absolute left-0 right-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/15">
                 <span
@@ -411,11 +563,11 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className={ctl} onClick={() => goTo(idx - 1)} disabled={idx === 0} aria-label="Previous step">
+          <button type="button" className={ctl} onClick={() => begin(idx - 1)} disabled={idx === 0} aria-label="Previous step">
             <SkipBack className="h-5 w-5" />
           </button>
           {finished ? (
-            <button type="button" className={`${ctl} gap-2 px-4 font-semibold`} onClick={restart}>
+            <button type="button" className={`${ctl} gap-2 px-4 font-semibold`} onClick={() => begin(0)}>
               <RotateCcw className="h-5 w-5" />
               <span>Watch again</span>
             </button>
@@ -423,14 +575,14 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
             <button
               type="button"
               className={`${ctl} gap-2 px-4 font-semibold`}
-              onClick={() => (started ? setPlaying((p) => !p) : start())}
+              onClick={() => (!started ? begin(0) : playing ? pause() : resume())}
               aria-label={playing ? 'Pause' : 'Play'}
             >
               {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
               <span>{playing ? 'Pause' : 'Play'}</span>
             </button>
           )}
-          <button type="button" className={ctl} onClick={() => goTo(idx + 1)} disabled={idx === SCENES.length - 1} aria-label="Next step">
+          <button type="button" className={ctl} onClick={() => begin(idx + 1)} disabled={idx === SCENES.length - 1} aria-label="Next step">
             <SkipForward className="h-5 w-5" />
           </button>
           <span className="ml-1 text-xs text-slate-300">
