@@ -271,25 +271,50 @@ const writeClip = async (key: string, value: string): Promise<void> => {
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 let voiceNotConfigured = false;
+let lastVoiceError = '';
+let lastApiAt = 0;
+const MIN_GAP_MS = 6000; // never ask the voice service faster than this
+
+// Ready-made clips (public/guide-voice/step-1.wav ...) need no voice service at all.
+async function loadStatic(i: number): Promise<string | null> {
+  try {
+    const r = await fetch(`/guide-voice/step-${i + 1}.wav`);
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !type.startsWith('audio')) return null;
+    return URL.createObjectURL(await r.blob());
+  } catch {
+    return null;
+  }
+}
 
 async function fetchClip(i: number): Promise<string | null> {
+  const fixed = await loadStatic(i);
+  if (fixed) return fixed;
   const key = `v1-${i}-${hashText(SCENES[i].line)}`;
   const saved = await readClip(key);
   if (saved) return saved;
-  if (voiceNotConfigured) return null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  if (voiceNotConfigured) {
+    lastVoiceError = 'the AI is not set up yet';
+    return null;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const wait = lastApiAt + MIN_GAP_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastApiAt = Date.now();
     try {
       const r = await assistantApi.speakText(SCENES[i].line);
       const url = `data:${r.mimeType};base64,${r.audioBase64}`;
       void writeClip(key, url);
+      lastVoiceError = '';
       return url;
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
+      lastVoiceError = msg.slice(0, 140) || 'no answer from the voice service';
       if (/not configured/i.test(msg)) {
         voiceNotConfigured = true;
         return null;
       }
-      await sleep(1200 * (attempt + 1));
+      if (attempt === 0) await sleep(4000);
     }
   }
   return null;
@@ -334,6 +359,56 @@ function loadVoice(i: number, urgent = false): Promise<string | null> {
 
 const readingTime = (text: string) => Math.max(SCENE_MS, text.length * 65);
 
+/* ---------- Owner tool: save the 8 voice clips once, so nobody ever waits for the voice service ---------- */
+// Open the Help page with ?guidevoice=export at the end of the web address to see this panel.
+const VoiceExport: React.FC = () => {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(0);
+  const [err, setErr] = useState('');
+
+  const saveAll = async () => {
+    setBusy(true);
+    setErr('');
+    setDone(0);
+    for (let i = 0; i < SCENES.length; i++) {
+      const url = await loadVoice(i, true);
+      if (!url) {
+        setErr(`Step ${i + 1} could not be made (${lastVoiceError || 'unknown reason'}). Wait a minute and tap again.`);
+        break;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `step-${i + 1}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setDone(i + 1);
+      await sleep(900);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm text-amber-100">
+      <p className="font-bold">Owner tool: save STATY's voice files</p>
+      <p className="mt-1 text-amber-100/90">
+        This makes the 8 voice clips once and downloads them (step-1.wav to step-8.wav). Upload them to the folder
+        public/guide-voice on GitHub and the guide will play them instantly for everyone.
+      </p>
+      <button
+        type="button"
+        onClick={saveAll}
+        disabled={busy}
+        className="mt-3 min-h-[44px] rounded-xl bg-amber-300 px-4 font-bold text-[#2a1a00] disabled:opacity-50 cursor-pointer"
+      >
+        {busy ? `Making clips... ${done} of ${SCENES.length}` : 'Make and download all 8 clips'}
+      </button>
+      {done === SCENES.length && !busy && <p className="mt-2 font-semibold text-emerald-200">All 8 clips downloaded.</p>}
+      {err && <p className="mt-2 font-semibold text-red-200">{err}</p>}
+    </div>
+  );
+};
+
 /* ---------- The player ---------- */
 
 export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) => {
@@ -347,6 +422,7 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
   const [preparing, setPreparing] = useState(false);
   const [timerMode, setTimerMode] = useState(false);
   const [note, setNote] = useState<'' | 'text' | 'tap'>('');
+  const [reason, setReason] = useState('');
 
   const run = useRef(0); // changes whenever a scene is restarted or stopped, so old callbacks go quiet
   const idxRef = useRef(0);
@@ -360,6 +436,7 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
 
   const scene = SCENES[idx];
   const View = SCENE_VIEWS[idx];
+  const showExport = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('guidevoice') === 'export';
 
   const setPlay = (v: boolean) => {
     playingRef.current = v;
@@ -417,8 +494,10 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
     const url = await loadVoice(i, true);
     if (my !== run.current) return;
     setPreparing(false);
+    if (url && i + 1 < SCENES.length) void loadVoice(i + 1); // prepare the next step while this one plays
     if (!url) {
       // Never switch to a different voice: show the text at reading speed instead.
+      setReason(lastVoiceError);
       setNote('text');
       startTimer(my);
       return;
@@ -463,8 +542,6 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
     setStarted(true);
     setPlay(true);
     startScene(i);
-    // Get every step's voice ready one by one while the first one plays
-    if (voiceRef.current) SCENES.forEach((_, k) => void loadVoice(k, k === i));
   };
 
   const pause = () => {
@@ -584,10 +661,25 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
                 {started && !preparing && chars < len && <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-sky-300 align-middle" />}
               </p>
             </div>
-            <p className="min-h-[20px] text-xs text-slate-400" aria-live="polite">
-              {note === 'text' && "STATY's voice is busy right now, so this step is text only."}
+            <div className="min-h-[20px] text-xs text-slate-400" aria-live="polite">
+              {note === 'text' && (
+                <>
+                  <p>STATY's voice could not load, so this step is text only.{reason ? ` (${reason})` : ''}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clipPromises.delete(idxRef.current);
+                      voiceNotConfigured = false;
+                      startScene(idxRef.current);
+                    }}
+                    className="mt-1 min-h-[44px] rounded-lg border border-white/15 px-3 font-semibold text-sky-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    Try the voice again
+                  </button>
+                </>
+              )}
               {note === 'tap' && 'Tap Play to hear STATY.'}
-            </p>
+            </div>
           </div>
 
           {!started && (
@@ -665,6 +757,7 @@ export const HelpVideoGuide: React.FC<HelpVideoGuideProps> = ({ onNavigate }) =>
             </button>
           )}
         </div>
+        {showExport && <VoiceExport />}
       </div>
     </section>
   );
